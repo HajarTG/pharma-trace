@@ -1,0 +1,25 @@
+# Dependencies and builds
+node_modules/
+dist/
+build/
+coverage/
+
+# Secrets and identities: NEVER commit these
+.env
+*.env.local
+wallet/
+**/organizations/
+**/crypto-config/
+**/crypto-material/
+*_sk
+*.pem
+*.key
+
+# Local data
+ipfs-data/
+*.log
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/

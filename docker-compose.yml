@@ -1,0 +1,15 @@
+# Services started with Docker Compose. Fabric is started by its own scripts
+# (see fabric-network/README.md). Backend and frontend are added later.
+services:
+  ipfs:
+    image: ipfs/kubo:v0.32.1
+    container_name: pharma-ipfs
+    ports:
+      - "127.0.0.1:5001:5001"   # IPFS HTTP API (used by the backend)
+      - "127.0.0.1:8081:8080"   # IPFS gateway (8080 is often taken)
+    volumes:
+      - ipfs_data:/data/ipfs
+    restart: unless-stopped
+
+volumes:
+  ipfs_data:
