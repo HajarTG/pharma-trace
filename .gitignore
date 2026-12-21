@@ -1,25 +1,38 @@
-# Dependencies and builds
+# Dependencies and build output
 node_modules/
 dist/
 build/
 coverage/
 
-# Secrets and identities: NEVER commit these
+# Secrets (never commit)
 .env
-*.env.local
-wallet/
-**/organizations/
-**/crypto-config/
-**/crypto-material/
-*_sk
+.env.*
+!.env.example
 *.pem
 *.key
+*_sk
+wallet/
 
-# Local data
+# Fabric crypto material and runtime data
+fabric-network/organizations/
+fabric-network/channel-artifacts/
+fabric-network/system-genesis-block/
+fabric-network/*.tar.gz
+*.block
+*.tx
+
+# IPFS data
 ipfs-data/
-*.log
+.ipfs/
+
+# Go
+chaincode/**/vendor/
+*.test
+*.out
 
 # Editors and OS
-.DS_Store
-.idea/
 .vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log

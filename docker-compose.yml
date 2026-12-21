@@ -1,15 +1,45 @@
-# Services started with Docker Compose. Fabric is started by its own scripts
-# (see fabric-network/README.md). Backend and frontend are added later.
+# Fabric is NOT started from here: it has its own scripts (make network-up).
+# Default `docker compose up -d` starts only IPFS. The API and the frontend
+# run with `make api-dev` / `make web-dev` during development; the "full"
+# profile is for the final demo, once the Dockerfiles exist.
+name: pharma-trace
+
 services:
   ipfs:
     image: ipfs/kubo:v0.32.1
     container_name: pharma-ipfs
+    restart: unless-stopped
     ports:
-      - "127.0.0.1:5001:5001"   # IPFS HTTP API (used by the backend)
+      # Bound to localhost only: the IPFS admin API must never be public.
+      - "127.0.0.1:5001:5001"   # IPFS API
       - "127.0.0.1:8081:8080"   # IPFS gateway (8080 is often taken)
     volumes:
-      - ipfs_data:/data/ipfs
-    restart: unless-stopped
+      - ipfs-data:/data/ipfs
+    healthcheck:
+      test: ["CMD-SHELL", "ipfs id > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  api:
+    profiles: ["full"]
+    build: ./backend            # backend/Dockerfile: Person 2
+    env_file: .env
+    environment:
+      IPFS_API_URL: http://ipfs:5001
+    ports:
+      - "4000:4000"
+    depends_on:
+      ipfs:
+        condition: service_healthy
+
+  frontend:
+    profiles: ["full"]
+    build: ./frontend           # frontend/Dockerfile: Person 3
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
 
 volumes:
-  ipfs_data:
+  ipfs-data:
