@@ -1,0 +1,774 @@
+openapi: 3.0.3
+info:
+  title: PharmaTrace REST API
+  version: 0.1.0
+  description: |
+    Contract between the frontend and the backend (see contracts/data-model.md for the records).
+    Each person edits ONLY the section of their own slice (marked OWNER). Changes to this file
+    go through a PR that all 3 approve (see CONTRIBUTING.md). Mock: `make mock-api` (port 4010).
+
+    Conventions: JSON, field names identical to the data model, ISO 8601 UTC timestamps,
+    lists return `{ items, total, limit, offset }`, mutations return the object plus `txId`.
+servers:
+  - url: http://localhost:4000/api/v1
+    description: Real API. The Prism mock (port 4010) serves the same paths WITHOUT the /api/v1 prefix.
+security:
+  - bearerAuth: []
+tags:
+  - name: Core
+    description: OWNER Person 2
+  - name: Batches
+    description: OWNER Person 1
+  - name: Monitoring
+    description: OWNER Person 2
+  - name: Documents
+    description: OWNER Person 3
+  - name: Verification
+    description: OWNER Person 3
+
+paths:
+  # ===================== CORE (Person 2) =====================
+  /health:
+    get:
+      tags: [Core]
+      summary: Status of the API, Fabric and IPFS
+      security: []
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /auth/login:
+    post:
+      tags: [Core]
+      summary: Log in and get a JWT
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, example: regulator1 }
+                password: { type: string, example: secret }
+      responses:
+        '200':
+          description: "Logged in. The Prism mock returns the example named after the username"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  user: { $ref: '#/components/schemas/User' }
+              examples:
+                manufacturer1:
+                  value: { token: mock-token-manufacturer1, user: { username: manufacturer1, role: manufacturer, org: ManufacturerMSP } }
+                distributor1:
+                  value: { token: mock-token-distributor1, user: { username: distributor1, role: distributor, org: DistributorMSP } }
+                pharmacy1:
+                  value: { token: mock-token-pharmacy1, user: { username: pharmacy1, role: pharmacy, org: PharmacyMSP } }
+                regulator1:
+                  value: { token: mock-token-regulator1, user: { username: regulator1, role: regulator, org: RegulatorMSP } }
+                sensor1:
+                  value: { token: mock-token-sensor1, user: { username: sensor1, role: sensor, org: ManufacturerMSP } }
+        '400': { $ref: '#/components/responses/Validation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ===================== BATCHES (Person 1) =====================
+  /batches:
+    post:
+      tags: [Batches]
+      summary: Create a batch
+      x-roles: [manufacturer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BatchCreate' }
+      responses:
+        '201':
+          description: Created, status CREATED
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchResult' }
+        '400': { $ref: '#/components/responses/Validation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+    get:
+      tags: [Batches]
+      summary: List and filter batches
+      x-roles: [manufacturer, distributor, pharmacy, regulator]
+      parameters:
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+        - name: status
+          in: query
+          schema: { $ref: '#/components/schemas/BatchStatus' }
+        - name: ownerOrg
+          in: query
+          schema: { type: string, example: DistributorMSP }
+        - name: q
+          in: query
+          description: Free text on drug name, lot number or batch ID
+          schema: { type: string }
+      responses:
+        '200':
+          description: A page of batches
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchList' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /batches/{batchId}:
+    get:
+      tags: [Batches]
+      summary: Batch details
+      x-roles: [manufacturer, distributor, pharmacy, regulator]
+      parameters: [ { $ref: '#/components/parameters/BatchId' } ]
+      responses:
+        '200':
+          description: The batch
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Batch' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /batches/{batchId}/certify:
+    post:
+      tags: [Batches]
+      summary: Certify a batch (CREATED to CERTIFIED, needs at least one document)
+      x-roles: [regulator]
+      parameters: [ { $ref: '#/components/parameters/BatchId' } ]
+      responses:
+        '200': { $ref: '#/components/responses/BatchMutation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /batches/{batchId}/ship:
+    post:
+      tags: [Batches]
+      summary: Ship to another organization (CERTIFIED or IN_STOCK to IN_TRANSIT)
+      x-roles: [manufacturer, distributor]
+      parameters: [ { $ref: '#/components/parameters/BatchId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [toOrg]
+              properties:
+                toOrg: { type: string, example: DistributorMSP }
+                location: { type: string, example: 'Factory dock, Casablanca' }
+                notes: { type: string, example: Truck 12 }
+      responses:
+        '200': { $ref: '#/components/responses/BatchMutation' }
+        '400': { $ref: '#/components/responses/Validation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /batches/{batchId}/receive:
+    post:
+      tags: [Batches]
+      summary: Confirm reception (IN_TRANSIT to IN_STOCK), only the pending recipient
+      x-roles: [distributor, pharmacy]
+      parameters: [ { $ref: '#/components/parameters/BatchId' } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                location: { type: string, example: 'Distributor warehouse, Tangier' }
+                notes: { type: string, example: Seal intact }
+      responses:
+        '200': { $ref: '#/components/responses/BatchMutation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /batches/{batchId}/recall:
+    post:
+      tags: [Batches]
+      summary: Recall a batch (any non-final status to RECALLED)
+      x-roles: [regulator]
+      parameters: [ { $ref: '#/components/parameters/BatchId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, example: Quality defect reported }
+      responses:
+        '200': { $ref: '#/components/responses/BatchMutation' }
+        '400': { $ref: '#/components/responses/Validation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  # ===================== MONITORING (Person 2) =====================
+  /batches/{batchId}/temperature:
+    post:
+      tags: [Monitoring]
+      summary: Submit a temperature reading (applies the temperature rule)
+      x-roles: [sensor, manufacturer, distributor, pharmacy]
+      parameters: [ { $ref: '#/components/parameters/BatchId' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TemperatureCreate' }
+      responses:
+        '201':
+          description: Reading stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  reading: { $ref: '#/components/schemas/TemperatureReading' }
+                  alert:
+                    nullable: true
+                    allOf: [ { $ref: '#/components/schemas/Alert' } ]
+                  batchStatus: { $ref: '#/components/schemas/BatchStatus' }
+                  txId: { type: string }
+        '400': { $ref: '#/components/responses/Validation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      tags: [Monitoring]
+      summary: List temperature readings, sorted by measuredAt
+      x-roles: [manufacturer, distributor, pharmacy, regulator]
+      parameters:
+        - { $ref: '#/components/parameters/BatchId' }
+        - name: from
+          in: query
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          schema: { type: string, format: date-time }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: A page of readings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/TemperatureReading' }
+                  total: { type: integer, example: 1 }
+                  limit: { type: integer, example: 20 }
+                  offset: { type: integer, example: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /batches/{batchId}/history:
+    get:
+      tags: [Monitoring]
+      summary: Merged timeline of the batch, oldest first
+      x-roles: [manufacturer, distributor, pharmacy, regulator]
+      parameters: [ { $ref: '#/components/parameters/BatchId' } ]
+      responses:
+        '200':
+          description: Timeline
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BatchHistory' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /alerts:
+    get:
+      tags: [Monitoring]
+      summary: List alerts
+      x-roles: [manufacturer, distributor, pharmacy, regulator]
+      parameters:
+        - name: batchId
+          in: query
+          schema: { type: string, example: BATCH-2026-0001 }
+        - name: since
+          in: query
+          schema: { type: string, format: date-time }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Offset' }
+      responses:
+        '200':
+          description: A page of alerts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Alert' }
+                  total: { type: integer, example: 1 }
+                  limit: { type: integer, example: 20 }
+                  offset: { type: integer, example: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  # ===================== DOCUMENTS (Person 3) =====================
+  /batches/{batchId}/documents:
+    post:
+      tags: [Documents]
+      summary: Upload a document (API hashes it, stores it on IPFS, records CID + SHA-256 on-chain)
+      x-roles: [manufacturer, regulator]
+      parameters: [ { $ref: '#/components/parameters/BatchId' } ]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, documentType]
+              properties:
+                file: { type: string, format: binary }
+                documentType: { $ref: '#/components/schemas/DocumentType' }
+      responses:
+        '201':
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  document: { $ref: '#/components/schemas/Document' }
+                  txId: { type: string }
+        '400': { $ref: '#/components/responses/Validation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+    get:
+      tags: [Documents]
+      summary: List the documents of a batch
+      x-roles: [manufacturer, distributor, pharmacy, regulator]
+      parameters: [ { $ref: '#/components/parameters/BatchId' } ]
+      responses:
+        '200':
+          description: Documents
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Document' }
+                  total: { type: integer, example: 1 }
+                  limit: { type: integer, example: 20 }
+                  offset: { type: integer, example: 0 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /batches/{batchId}/documents/{docId}/file:
+    get:
+      tags: [Documents]
+      summary: Download the file from IPFS
+      x-roles: [manufacturer, distributor, pharmacy, regulator]
+      parameters:
+        - { $ref: '#/components/parameters/BatchId' }
+        - { $ref: '#/components/parameters/DocId' }
+      responses:
+        '200':
+          description: The file (Content-Type is the stored mimeType)
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+  /batches/{batchId}/documents/{docId}/verify:
+    get:
+      tags: [Documents]
+      summary: Integrity check of one document (re-download from IPFS, recompute SHA-256, compare with the chain)
+      x-roles: [manufacturer, distributor, pharmacy, regulator]
+      parameters:
+        - { $ref: '#/components/parameters/BatchId' }
+        - { $ref: '#/components/parameters/DocId' }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentCheck' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+    post:
+      tags: [Documents]
+      summary: "PROPOSED: check a local copy of the file against the on-chain hash"
+      description: |
+        The user has a copy of the document (for example a PDF received by email) and wants to know
+        whether it is the genuine one. The file is hashed and compared with the on-chain SHA-256.
+        The file is not stored. Useful for demo scenario 4 (tampered document).
+      x-roles: [manufacturer, distributor, pharmacy, regulator]
+      parameters:
+        - { $ref: '#/components/parameters/BatchId' }
+        - { $ref: '#/components/parameters/DocId' }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocumentCheck' }
+        '400': { $ref: '#/components/responses/Validation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  # ===================== VERIFICATION (Person 3) =====================
+  /batches/{batchId}/verify:
+    get:
+      tags: [Verification]
+      summary: Authenticity verdict of a batch (used by the QR scan page)
+      description: |
+        Always HTTP 200 when the check ran, including verdict NOT_FOUND (a valid answer).
+        Priority: NOT_FOUND > RECALLED > COMPROMISED > SUSPICIOUS > AUTHENTIC.
+      x-roles: [manufacturer, distributor, pharmacy, regulator]
+      parameters: [ { $ref: '#/components/parameters/BatchId' } ]
+      responses:
+        '200':
+          description: "Verdict. With the Prism mock, send the header Prefer: example=SUSPICIOUS (or another verdict) to get that example"
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Verdict' }
+              examples:
+                AUTHENTIC:
+                  value:
+                    batchId: BATCH-2026-0001
+                    verdict: AUTHENTIC
+                    reasons: []
+                    summary: { status: IN_STOCK, currentOwnerOrg: PharmacyMSP, certified: true, excursionCount: 0, expired: false, documentsVerified: 2, documentsTotal: 2 }
+                    checkedAt: '2026-12-14T13:00:00Z'
+                SUSPICIOUS:
+                  value:
+                    batchId: BATCH-2026-0001
+                    verdict: SUSPICIOUS
+                    reasons: [DOCUMENT_HASH_MISMATCH]
+                    summary: { status: IN_STOCK, currentOwnerOrg: PharmacyMSP, certified: true, excursionCount: 0, expired: false, documentsVerified: 1, documentsTotal: 2 }
+                    checkedAt: '2026-12-14T13:00:00Z'
+                COMPROMISED:
+                  value:
+                    batchId: BATCH-2026-0001
+                    verdict: COMPROMISED
+                    reasons: [TEMPERATURE_EXCURSION]
+                    summary: { status: COMPROMISED, currentOwnerOrg: PharmacyMSP, certified: true, excursionCount: 1, expired: false, documentsVerified: 2, documentsTotal: 2 }
+                    checkedAt: '2026-12-14T13:00:00Z'
+                RECALLED:
+                  value:
+                    batchId: BATCH-2026-0001
+                    verdict: RECALLED
+                    reasons: [RECALLED]
+                    summary: { status: RECALLED, currentOwnerOrg: PharmacyMSP, certified: true, excursionCount: 0, expired: false, documentsVerified: 2, documentsTotal: 2 }
+                    checkedAt: '2026-12-14T13:00:00Z'
+                NOT_FOUND:
+                  value:
+                    batchId: BATCH-2026-0001
+                    verdict: NOT_FOUND
+                    reasons: []
+                    summary: { documentsVerified: 0, documentsTotal: 0 }
+                    checkedAt: '2026-12-14T13:00:00Z'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    BatchId:
+      name: batchId
+      in: path
+      required: true
+      description: 'Format BATCH-YYYY-NNNN'
+      schema: { type: string, example: BATCH-2026-0001 }
+    DocId:
+      name: docId
+      in: path
+      required: true
+      schema: { type: string, example: DOC-0001 }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Offset:
+      name: offset
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+
+  responses:
+    BatchMutation:
+      description: Updated batch and the Fabric transaction ID
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/BatchResult' }
+    Validation:
+      description: ERR_VALIDATION, malformed input
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Missing or invalid token
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: ERR_FORBIDDEN, role or organization not allowed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: ERR_NOT_FOUND
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: ERR_ALREADY_EXISTS or ERR_INVALID_STATE
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadGateway:
+      description: Fabric or IPFS unreachable
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              enum: [ERR_VALIDATION, ERR_NOT_FOUND, ERR_FORBIDDEN, ERR_ALREADY_EXISTS, ERR_INVALID_STATE, ERR_UNAUTHORIZED, ERR_UPSTREAM]
+              example: ERR_INVALID_STATE
+            message: { type: string, example: Batch must be CERTIFIED before shipping }
+            details: { type: object }
+
+    Health:
+      type: object
+      properties:
+        api: { type: string, example: ok }
+        fabric: { type: string, enum: [ok, down], example: ok }
+        ipfs: { type: string, enum: [ok, down], example: ok }
+
+    Role:
+      type: string
+      enum: [manufacturer, distributor, pharmacy, regulator, sensor]
+
+    User:
+      type: object
+      properties:
+        username: { type: string, example: regulator1 }
+        role: { $ref: '#/components/schemas/Role' }
+        org: { type: string, example: RegulatorMSP }
+
+    BatchStatus:
+      type: string
+      enum: [CREATED, CERTIFIED, IN_TRANSIT, IN_STOCK, COMPROMISED, RECALLED]
+
+    BatchCreate:
+      type: object
+      required: [batchId, gtin, drugName, lotNumber, quantity, manufactureDate, expiryDate, storageMinC, storageMaxC]
+      properties:
+        batchId: { type: string, pattern: '^BATCH-[0-9]{4}-[0-9]{4}$', example: BATCH-2026-0001 }
+        gtin: { type: string, example: '03400930000001' }
+        drugName: { type: string, example: Insulin glargine 100 IU/mL }
+        lotNumber: { type: string, example: LOT-A4821 }
+        quantity: { type: integer, minimum: 1, example: 5000 }
+        manufactureDate: { type: string, format: date, example: '2026-11-20' }
+        expiryDate: { type: string, format: date, example: '2028-11-19' }
+        storageMinC: { type: number, example: 2.0 }
+        storageMaxC: { type: number, example: 8.0 }
+
+    Batch:
+      type: object
+      properties:
+        docType: { type: string, example: batch }
+        batchId: { type: string, example: BATCH-2026-0001 }
+        gtin: { type: string, example: '03400930000001' }
+        drugName: { type: string, example: Insulin glargine 100 IU/mL }
+        lotNumber: { type: string, example: LOT-A4821 }
+        manufacturerOrg: { type: string, example: ManufacturerMSP }
+        quantity: { type: integer, example: 5000 }
+        manufactureDate: { type: string, format: date, example: '2026-11-20' }
+        expiryDate: { type: string, format: date, example: '2028-11-19' }
+        storageMinC: { type: number, example: 2.0 }
+        storageMaxC: { type: number, example: 8.0 }
+        status: { $ref: '#/components/schemas/BatchStatus' }
+        currentOwnerOrg: { type: string, example: ManufacturerMSP }
+        pendingRecipientOrg: { type: string, example: '' }
+        excursionCount: { type: integer, example: 0 }
+        createdBy: { type: string, example: manufacturer1 }
+        createdAt: { type: string, format: date-time, example: '2026-12-14T09:00:00Z' }
+        updatedAt: { type: string, format: date-time, example: '2026-12-14T09:30:00Z' }
+
+    BatchResult:
+      type: object
+      properties:
+        batch: { $ref: '#/components/schemas/Batch' }
+        txId: { type: string, example: a1b2c3d4e5f6 }
+
+    BatchList:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Batch' }
+        total: { type: integer, example: 1 }
+        limit: { type: integer, example: 20 }
+        offset: { type: integer, example: 0 }
+
+    TemperatureCreate:
+      type: object
+      required: [sensorId, temperatureC, measuredAt]
+      properties:
+        sensorId: { type: string, example: SENSOR-01 }
+        temperatureC: { type: number, example: 11.2 }
+        humidityPct: { type: number, example: 44.0 }
+        measuredAt: { type: string, format: date-time, example: '2026-12-14T12:40:00Z' }
+        location: { type: string, example: Truck 12 }
+
+    TemperatureReading:
+      type: object
+      properties:
+        docType: { type: string, example: temperatureReading }
+        readingId: { type: string, example: TR-000123 }
+        batchId: { type: string, example: BATCH-2026-0001 }
+        sensorId: { type: string, example: SENSOR-01 }
+        temperatureC: { type: number, example: 4.6 }
+        humidityPct: { type: number, example: 45.0 }
+        measuredAt: { type: string, format: date-time, example: '2026-12-14T10:15:00Z' }
+        location: { type: string, example: 'Truck 12, Tangier-Casablanca' }
+        outOfRange: { type: boolean, example: false }
+        recordedAt: { type: string, format: date-time, example: '2026-12-14T10:15:04Z' }
+
+    AlertType:
+      type: string
+      enum: [TEMPERATURE_EXCURSION, BATCH_RECALLED]
+
+    Alert:
+      type: object
+      properties:
+        docType: { type: string, example: alert }
+        alertId: { type: string, example: AL-0001 }
+        batchId: { type: string, example: BATCH-2026-0001 }
+        alertType: { $ref: '#/components/schemas/AlertType' }
+        readingId: { type: string, example: TR-000131 }
+        temperatureC: { type: number, example: 11.2 }
+        allowedMinC: { type: number, example: 2.0 }
+        allowedMaxC: { type: number, example: 8.0 }
+        reason: { type: string, example: '' }
+        timestamp: { type: string, format: date-time, example: '2026-12-14T12:40:00Z' }
+
+    HistoryEventType:
+      type: string
+      enum: [BATCH_CREATED, DOCUMENT_ADDED, BATCH_CERTIFIED, BATCH_SHIPPED, BATCH_RECEIVED, TEMPERATURE_READING, TEMPERATURE_ALERT, BATCH_RECALLED]
+
+    BatchHistory:
+      type: object
+      properties:
+        batchId: { type: string, example: BATCH-2026-0001 }
+        events:
+          type: array
+          items:
+            type: object
+            properties:
+              type: { $ref: '#/components/schemas/HistoryEventType' }
+              timestamp: { type: string, format: date-time, example: '2026-12-14T11:00:00Z' }
+              actor: { type: string, example: manufacturer1 }
+              org: { type: string, example: ManufacturerMSP }
+              txId: { type: string, example: a1b2c3d4e5f6 }
+              data:
+                type: object
+                additionalProperties: true
+                example: { toOrg: DistributorMSP, location: 'Factory dock, Casablanca' }
+
+    DocumentType:
+      type: string
+      enum: [CERTIFICATE_OF_ANALYSIS, GMP_CERTIFICATE, REGULATORY_APPROVAL, SHIPPING_DOCUMENT, OTHER]
+
+    Document:
+      type: object
+      properties:
+        docType: { type: string, example: document }
+        docId: { type: string, example: DOC-0001 }
+        batchId: { type: string, example: BATCH-2026-0001 }
+        documentType: { $ref: '#/components/schemas/DocumentType' }
+        filename: { type: string, example: coa-lot-a4821.pdf }
+        mimeType: { type: string, example: application/pdf }
+        sizeBytes: { type: integer, example: 182340 }
+        cid: { type: string, example: bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi }
+        sha256: { type: string, example: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 }
+        uploadedBy: { type: string, example: manufacturer1 }
+        uploadedByOrg: { type: string, example: ManufacturerMSP }
+        uploadedAt: { type: string, format: date-time, example: '2026-12-14T09:10:00Z' }
+
+    DocumentCheck:
+      type: object
+      properties:
+        docId: { type: string, example: DOC-0001 }
+        cid: { type: string, example: bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi }
+        onChainSha256: { type: string, example: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 }
+        computedSha256: { type: string, example: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 }
+        valid: { type: boolean, example: true }
+        checkedAt: { type: string, format: date-time, example: '2026-12-14T13:00:00Z' }
+
+    VerdictValue:
+      type: string
+      enum: [AUTHENTIC, SUSPICIOUS, COMPROMISED, RECALLED, NOT_FOUND]
+
+    Verdict:
+      type: object
+      properties:
+        batchId: { type: string, example: BATCH-2026-0001 }
+        verdict: { $ref: '#/components/schemas/VerdictValue' }
+        reasons:
+          type: array
+          description: Machine-readable codes the frontend maps to messages
+          items:
+            type: string
+            enum: [NOT_CERTIFIED, EXPIRED, DOCUMENT_HASH_MISMATCH, CUSTODY_INCONSISTENT, TEMPERATURE_EXCURSION, RECALLED]
+          example: []
+        summary:
+          type: object
+          properties:
+            status: { $ref: '#/components/schemas/BatchStatus' }
+            currentOwnerOrg: { type: string, example: PharmacyMSP }
+            certified: { type: boolean, example: true }
+            excursionCount: { type: integer, example: 0 }
+            expired: { type: boolean, example: false }
+            documentsVerified: { type: integer, example: 2 }
+            documentsTotal: { type: integer, example: 2 }
+        checkedAt: { type: string, format: date-time, example: '2026-12-14T13:00:00Z' }

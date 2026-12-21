@@ -1,0 +1,68 @@
+# Replace the placeholders with the real GitHub usernames:
+#   @p1-username = Person 1 (Custody + Fabric network)
+#   @p2-username = Person 2 (Cold chain + backend core)
+#   @p3-username = Person 3 (Verification + frontend shell + repo)
+# The LAST matching pattern wins, so general rules come first.
+# To enforce them: GitHub > Settings > Branches > protect "main" > require a pull request and "Require review from Code Owners".
+
+# Default: everyone is asked to review
+*                                            @p1-username @p2-username @p3-username
+
+# Person 3: frontend (shell and verification pages), repo root files, demo
+/frontend/                                   @p3-username
+/demo/                                       @p3-username
+/docker-compose.yml                          @p3-username
+/Makefile                                    @p3-username
+/README.md                                   @p3-username
+/CONTRIBUTING.md                             @p3-username
+/.gitignore                                  @p3-username
+/.github/                                    @p3-username
+/backend/src/services/ipfs.js                @p3-username
+/backend/src/services/verify.js              @p3-username
+/backend/src/routes/documents.js             @p3-username
+/backend/src/routes/verification.js          @p3-username
+/backend/src/utils/                          @p3-username
+/backend/test/helpers/                       @p3-username
+/backend/test/documents.test.js              @p3-username
+/backend/test/verification.test.js           @p3-username
+/chaincode/pharmatrace/model/document.go     @p3-username
+/chaincode/pharmatrace/contract/document.go  @p3-username
+/chaincode/pharmatrace/contract/document_logic.go    @p3-username
+/chaincode/pharmatrace/contract/document_logic_test.go @p3-username
+/chaincode/pharmatrace/contract/verify.go    @p3-username
+/chaincode/pharmatrace/contract/verdict.go   @p3-username
+/chaincode/pharmatrace/contract/verdict_test.go @p3-username
+/chaincode/pharmatrace/contract/errors.go    @p3-username
+
+# Person 1: Fabric network, chaincode skeleton and the batch lifecycle
+/fabric-network/                             @p1-username
+/chaincode/pharmatrace/main.go               @p1-username
+/chaincode/pharmatrace/go.mod                @p1-username
+/chaincode/pharmatrace/access/               @p1-username
+/chaincode/pharmatrace/model/store.go        @p1-username
+/chaincode/pharmatrace/model/batch.go        @p1-username
+/chaincode/pharmatrace/contract/contract.go  @p1-username
+/chaincode/pharmatrace/contract/batch.go     @p1-username
+/chaincode/pharmatrace/META-INF/             @p1-username
+/backend/src/routes/batches.js               @p1-username
+/frontend/src/pages/batches/                 @p1-username
+
+# Person 2: backend core, cold chain, sensor simulator
+/backend/package.json                        @p2-username
+/backend/Dockerfile                          @p2-username
+/backend/src/app.js                          @p2-username
+/backend/src/config/                         @p2-username
+/backend/src/middleware/                     @p2-username
+/backend/src/services/fabric.js              @p2-username
+/backend/src/routes/auth.js                  @p2-username
+/backend/src/routes/monitoring.js            @p2-username
+/chaincode/pharmatrace/model/temperature.go  @p2-username
+/chaincode/pharmatrace/contract/temperature.go @p2-username
+/chaincode/pharmatrace/contract/history.go   @p2-username
+/sensor-simulator/                           @p2-username
+/frontend/src/pages/monitoring/              @p2-username
+
+# Shared contracts and shared files: all three must approve
+/contracts/                                  @p1-username @p2-username @p3-username
+/.env.example                                @p1-username @p2-username @p3-username
+/docs/                                       @p1-username @p2-username @p3-username
