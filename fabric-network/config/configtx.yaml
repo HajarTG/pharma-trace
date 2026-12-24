@@ -1,0 +1,98 @@
+# Description du canal "pharmachannel" : qui en fait partie et qui decide quoi.
+# Lu par configtxgen pour fabriquer le premier bloc du canal.
+
+Organizations:
+  - &Orderer
+    Name: OrdererMSP
+    ID: OrdererMSP
+    MSPDir: ../organizations/orderer/msp
+    Policies:
+      Readers: { Type: Signature, Rule: "OR('OrdererMSP.member')" }
+      Writers: { Type: Signature, Rule: "OR('OrdererMSP.member')" }
+      Admins: { Type: Signature, Rule: "OR('OrdererMSP.admin')" }
+    OrdererEndpoints:
+      - orderer.pharma.local:7050
+
+  # AnchorPeers : le peer que les autres organisations contactent en premier.
+  - &Manufacturer
+    Name: ManufacturerMSP
+    ID: ManufacturerMSP
+    MSPDir: ../organizations/manufacturer/msp
+    Policies:
+      Readers: { Type: Signature, Rule: "OR('ManufacturerMSP.member')" }
+      Writers: { Type: Signature, Rule: "OR('ManufacturerMSP.admin', 'ManufacturerMSP.client')" }
+      Admins: { Type: Signature, Rule: "OR('ManufacturerMSP.admin')" }
+      Endorsement: { Type: Signature, Rule: "OR('ManufacturerMSP.peer')" }
+    AnchorPeers:
+      - { Host: peer0.manufacturer.pharma.local, Port: 7051 }
+
+  - &Distributor
+    Name: DistributorMSP
+    ID: DistributorMSP
+    MSPDir: ../organizations/distributor/msp
+    Policies:
+      Readers: { Type: Signature, Rule: "OR('DistributorMSP.member')" }
+      Writers: { Type: Signature, Rule: "OR('DistributorMSP.admin', 'DistributorMSP.client')" }
+      Admins: { Type: Signature, Rule: "OR('DistributorMSP.admin')" }
+      Endorsement: { Type: Signature, Rule: "OR('DistributorMSP.peer')" }
+    AnchorPeers:
+      - { Host: peer0.distributor.pharma.local, Port: 9051 }
+
+  - &Pharmacy
+    Name: PharmacyMSP
+    ID: PharmacyMSP
+    MSPDir: ../organizations/pharmacy/msp
+    Policies:
+      Readers: { Type: Signature, Rule: "OR('PharmacyMSP.member')" }
+      Writers: { Type: Signature, Rule: "OR('PharmacyMSP.admin', 'PharmacyMSP.client')" }
+      Admins: { Type: Signature, Rule: "OR('PharmacyMSP.admin')" }
+      Endorsement: { Type: Signature, Rule: "OR('PharmacyMSP.peer')" }
+    AnchorPeers:
+      - { Host: peer0.pharmacy.pharma.local, Port: 11051 }
+
+  - &Regulator
+    Name: RegulatorMSP
+    ID: RegulatorMSP
+    MSPDir: ../organizations/regulator/msp
+    Policies:
+      Readers: { Type: Signature, Rule: "OR('RegulatorMSP.member')" }
+      Writers: { Type: Signature, Rule: "OR('RegulatorMSP.admin', 'RegulatorMSP.client')" }
+      Admins: { Type: Signature, Rule: "OR('RegulatorMSP.admin')" }
+      Endorsement: { Type: Signature, Rule: "OR('RegulatorMSP.peer')" }
+    AnchorPeers:
+      - { Host: peer0.regulator.pharma.local, Port: 13051 }
+
+Profiles:
+  PharmaChannel:
+    Capabilities: { V2_0: true }
+    Policies: &channel-policies
+      Readers: { Type: ImplicitMeta, Rule: "ANY Readers" }
+      Writers: { Type: ImplicitMeta, Rule: "ANY Writers" }
+      Admins: { Type: ImplicitMeta, Rule: "MAJORITY Admins" }
+
+    Orderer:
+      OrdererType: etcdraft
+      Organizations: [ *Orderer ]
+      # Un bloc est cree apres 1 seconde ou 10 transactions.
+      BatchTimeout: 1s
+      BatchSize: { MaxMessageCount: 10, AbsoluteMaxBytes: 99 MB, PreferredMaxBytes: 512 KB }
+      EtcdRaft:
+        Consenters:
+          - Host: orderer.pharma.local
+            Port: 7050
+            ClientTLSCert: ../organizations/orderer/node/tls/server.crt
+            ServerTLSCert: ../organizations/orderer/node/tls/server.crt
+      Capabilities: { V2_0: true }
+      Policies:
+        <<: *channel-policies
+        BlockValidation: { Type: ImplicitMeta, Rule: "ANY Writers" }
+
+    Application:
+      Organizations: [ *Manufacturer, *Distributor, *Pharmacy, *Regulator ]
+      Capabilities: { V2_5: true }
+      Policies:
+        <<: *channel-policies
+        # MAJORITY = une transaction doit etre validee par au moins 3 organisations sur 4 :
+        # le fabricant seul ne peut donc rien falsifier.
+        LifecycleEndorsement: { Type: ImplicitMeta, Rule: "MAJORITY Endorsement" }
+        Endorsement: { Type: ImplicitMeta, Rule: "MAJORITY Endorsement" }

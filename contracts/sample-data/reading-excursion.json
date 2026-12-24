@@ -1,0 +1,7 @@
+{
+  "sensorId": "SENSOR-01",
+  "temperatureC": 11.2,
+  "humidityPct": 45,
+  "measuredAt": "2026-12-14T12:40:00Z",
+  "location": "Truck 12"
+}

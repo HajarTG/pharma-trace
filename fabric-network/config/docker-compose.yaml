@@ -1,0 +1,222 @@
+# Tous les conteneurs du reseau Fabric : 5 autorites de certification (CA), 1 orderer,
+# 4 peers et 4 bases CouchDB. A lancer avec scripts/up.sh, pas directement.
+# RESEAU DE DEMONSTRATION : mots de passe simples, ports ouverts seulement sur ce PC.
+name: pharma-fabric
+
+networks:
+  default:
+    name: pharma_fabric
+
+x-ca-env: &ca-env
+  FABRIC_CA_HOME: /etc/hyperledger/fabric-ca-server
+  FABRIC_CA_SERVER_TLS_ENABLED: "true"
+
+x-ca: &ca
+  image: hyperledger/fabric-ca:${CA_VERSION}
+  command: sh -c 'fabric-ca-server start -b admin:adminpw'
+
+x-couchdb: &couchdb
+  image: couchdb:3.4.2
+  environment: { COUCHDB_USER: admin, COUCHDB_PASSWORD: adminpw }
+
+x-peer-env: &peer-env
+  FABRIC_LOGGING_SPEC: INFO
+  CORE_VM_ENDPOINT: ""            # le chaincode a son propre conteneur, le peer ne pilote pas Docker
+  CORE_PEER_MSPCONFIGPATH: /etc/hyperledger/pki/msp
+  CORE_PEER_TLS_ENABLED: "true"
+  CORE_PEER_TLS_CERT_FILE: /etc/hyperledger/pki/tls/server.crt
+  CORE_PEER_TLS_KEY_FILE: /etc/hyperledger/pki/tls/server.key
+  CORE_PEER_TLS_ROOTCERT_FILE: /etc/hyperledger/pki/tls/ca.crt
+  CORE_LEDGER_STATE_STATEDATABASE: CouchDB
+  CORE_LEDGER_STATE_COUCHDBCONFIG_USERNAME: admin
+  CORE_LEDGER_STATE_COUCHDBCONFIG_PASSWORD: adminpw
+
+x-peer: &peer
+  image: hyperledger/fabric-peer:${FABRIC_VERSION}
+  command: peer node start
+  restart: on-failure
+
+services:
+  # ---------- Autorites de certification (elles fabriquent les identites) ----------
+  ca.manufacturer.pharma.local:
+    <<: *ca
+    container_name: ca.manufacturer.pharma.local
+    environment: { <<: *ca-env, FABRIC_CA_SERVER_CA_NAME: ca-manufacturer, FABRIC_CA_SERVER_PORT: "7054" }
+    volumes: [ "../organizations/ca/manufacturer:/etc/hyperledger/fabric-ca-server" ]
+    ports: [ "127.0.0.1:7054:7054" ]
+
+  ca.distributor.pharma.local:
+    <<: *ca
+    container_name: ca.distributor.pharma.local
+    environment: { <<: *ca-env, FABRIC_CA_SERVER_CA_NAME: ca-distributor, FABRIC_CA_SERVER_PORT: "8054" }
+    volumes: [ "../organizations/ca/distributor:/etc/hyperledger/fabric-ca-server" ]
+    ports: [ "127.0.0.1:8054:8054" ]
+
+  ca.pharmacy.pharma.local:
+    <<: *ca
+    container_name: ca.pharmacy.pharma.local
+    environment: { <<: *ca-env, FABRIC_CA_SERVER_CA_NAME: ca-pharmacy, FABRIC_CA_SERVER_PORT: "9054" }
+    volumes: [ "../organizations/ca/pharmacy:/etc/hyperledger/fabric-ca-server" ]
+    ports: [ "127.0.0.1:9054:9054" ]
+
+  ca.regulator.pharma.local:
+    <<: *ca
+    container_name: ca.regulator.pharma.local
+    environment: { <<: *ca-env, FABRIC_CA_SERVER_CA_NAME: ca-regulator, FABRIC_CA_SERVER_PORT: "10054" }
+    volumes: [ "../organizations/ca/regulator:/etc/hyperledger/fabric-ca-server" ]
+    ports: [ "127.0.0.1:10054:10054" ]
+
+  ca.orderer.pharma.local:
+    <<: *ca
+    container_name: ca.orderer.pharma.local
+    environment: { <<: *ca-env, FABRIC_CA_SERVER_CA_NAME: ca-orderer, FABRIC_CA_SERVER_PORT: "11054" }
+    volumes: [ "../organizations/ca/orderer:/etc/hyperledger/fabric-ca-server" ]
+    ports: [ "127.0.0.1:11054:11054" ]
+
+  # ---------- Orderer (il range les transactions dans des blocs) ----------
+  orderer.pharma.local:
+    image: hyperledger/fabric-orderer:${FABRIC_VERSION}
+    container_name: orderer.pharma.local
+    command: orderer
+    restart: on-failure
+    environment:
+      FABRIC_LOGGING_SPEC: INFO
+      ORDERER_GENERAL_LISTENADDRESS: 0.0.0.0
+      ORDERER_GENERAL_LISTENPORT: "7050"
+      ORDERER_GENERAL_LOCALMSPID: OrdererMSP
+      ORDERER_GENERAL_LOCALMSPDIR: /etc/hyperledger/pki/msp
+      ORDERER_GENERAL_BOOTSTRAPMETHOD: none
+      ORDERER_CHANNELPARTICIPATION_ENABLED: "true"
+      ORDERER_GENERAL_TLS_ENABLED: "true"
+      ORDERER_GENERAL_TLS_PRIVATEKEY: /etc/hyperledger/pki/tls/server.key
+      ORDERER_GENERAL_TLS_CERTIFICATE: /etc/hyperledger/pki/tls/server.crt
+      ORDERER_GENERAL_TLS_ROOTCAS: "[/etc/hyperledger/pki/tls/ca.crt]"
+      ORDERER_GENERAL_CLUSTER_CLIENTCERTIFICATE: /etc/hyperledger/pki/tls/server.crt
+      ORDERER_GENERAL_CLUSTER_CLIENTPRIVATEKEY: /etc/hyperledger/pki/tls/server.key
+      ORDERER_GENERAL_CLUSTER_ROOTCAS: "[/etc/hyperledger/pki/tls/ca.crt]"
+      ORDERER_ADMIN_LISTENADDRESS: 0.0.0.0:7053
+      ORDERER_ADMIN_TLS_ENABLED: "true"
+      ORDERER_ADMIN_TLS_PRIVATEKEY: /etc/hyperledger/pki/tls/server.key
+      ORDERER_ADMIN_TLS_CERTIFICATE: /etc/hyperledger/pki/tls/server.crt
+      ORDERER_ADMIN_TLS_ROOTCAS: "[/etc/hyperledger/pki/tls/ca.crt]"
+      ORDERER_ADMIN_TLS_CLIENTROOTCAS: "[/etc/hyperledger/pki/tls/ca.crt]"
+    volumes:
+      - ../organizations/orderer/node:/etc/hyperledger/pki:ro
+      - orderer-data:/var/hyperledger/production/orderer
+    ports: [ "127.0.0.1:7050:7050", "127.0.0.1:7053:7053" ]
+
+  # ---------- Une organisation = un peer + sa base CouchDB ----------
+  couchdb.manufacturer:
+    <<: *couchdb
+    container_name: couchdb.manufacturer
+    volumes: [ "manufacturer-couchdb:/opt/couchdb/data" ]
+    ports: [ "127.0.0.1:5984:5984" ]
+
+  peer0.manufacturer.pharma.local:
+    <<: *peer
+    container_name: peer0.manufacturer.pharma.local
+    depends_on: [ couchdb.manufacturer ]
+    environment:
+      <<: *peer-env
+      CORE_PEER_ID: peer0.manufacturer.pharma.local
+      CORE_PEER_LOCALMSPID: ManufacturerMSP
+      CORE_PEER_ADDRESS: peer0.manufacturer.pharma.local:7051
+      CORE_PEER_LISTENADDRESS: 0.0.0.0:7051
+      CORE_PEER_CHAINCODEADDRESS: peer0.manufacturer.pharma.local:7052
+      CORE_PEER_CHAINCODELISTENADDRESS: 0.0.0.0:7052
+      CORE_PEER_GOSSIP_BOOTSTRAP: peer0.manufacturer.pharma.local:7051
+      CORE_PEER_GOSSIP_EXTERNALENDPOINT: peer0.manufacturer.pharma.local:7051
+      CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS: couchdb.manufacturer:5984
+    volumes:
+      - ../organizations/manufacturer/node:/etc/hyperledger/pki:ro
+      - manufacturer-peer:/var/hyperledger/production
+    ports: [ "127.0.0.1:7051:7051" ]
+
+  couchdb.distributor:
+    <<: *couchdb
+    container_name: couchdb.distributor
+    volumes: [ "distributor-couchdb:/opt/couchdb/data" ]
+    ports: [ "127.0.0.1:6984:5984" ]
+
+  peer0.distributor.pharma.local:
+    <<: *peer
+    container_name: peer0.distributor.pharma.local
+    depends_on: [ couchdb.distributor ]
+    environment:
+      <<: *peer-env
+      CORE_PEER_ID: peer0.distributor.pharma.local
+      CORE_PEER_LOCALMSPID: DistributorMSP
+      CORE_PEER_ADDRESS: peer0.distributor.pharma.local:9051
+      CORE_PEER_LISTENADDRESS: 0.0.0.0:9051
+      CORE_PEER_CHAINCODEADDRESS: peer0.distributor.pharma.local:9052
+      CORE_PEER_CHAINCODELISTENADDRESS: 0.0.0.0:9052
+      CORE_PEER_GOSSIP_BOOTSTRAP: peer0.distributor.pharma.local:9051
+      CORE_PEER_GOSSIP_EXTERNALENDPOINT: peer0.distributor.pharma.local:9051
+      CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS: couchdb.distributor:5984
+    volumes:
+      - ../organizations/distributor/node:/etc/hyperledger/pki:ro
+      - distributor-peer:/var/hyperledger/production
+    ports: [ "127.0.0.1:9051:9051" ]
+
+  couchdb.pharmacy:
+    <<: *couchdb
+    container_name: couchdb.pharmacy
+    volumes: [ "pharmacy-couchdb:/opt/couchdb/data" ]
+    ports: [ "127.0.0.1:7984:5984" ]
+
+  peer0.pharmacy.pharma.local:
+    <<: *peer
+    container_name: peer0.pharmacy.pharma.local
+    depends_on: [ couchdb.pharmacy ]
+    environment:
+      <<: *peer-env
+      CORE_PEER_ID: peer0.pharmacy.pharma.local
+      CORE_PEER_LOCALMSPID: PharmacyMSP
+      CORE_PEER_ADDRESS: peer0.pharmacy.pharma.local:11051
+      CORE_PEER_LISTENADDRESS: 0.0.0.0:11051
+      CORE_PEER_CHAINCODEADDRESS: peer0.pharmacy.pharma.local:11052
+      CORE_PEER_CHAINCODELISTENADDRESS: 0.0.0.0:11052
+      CORE_PEER_GOSSIP_BOOTSTRAP: peer0.pharmacy.pharma.local:11051
+      CORE_PEER_GOSSIP_EXTERNALENDPOINT: peer0.pharmacy.pharma.local:11051
+      CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS: couchdb.pharmacy:5984
+    volumes:
+      - ../organizations/pharmacy/node:/etc/hyperledger/pki:ro
+      - pharmacy-peer:/var/hyperledger/production
+    ports: [ "127.0.0.1:11051:11051" ]
+
+  couchdb.regulator:
+    <<: *couchdb
+    container_name: couchdb.regulator
+    volumes: [ "regulator-couchdb:/opt/couchdb/data" ]
+    ports: [ "127.0.0.1:8984:5984" ]
+
+  peer0.regulator.pharma.local:
+    <<: *peer
+    container_name: peer0.regulator.pharma.local
+    depends_on: [ couchdb.regulator ]
+    environment:
+      <<: *peer-env
+      CORE_PEER_ID: peer0.regulator.pharma.local
+      CORE_PEER_LOCALMSPID: RegulatorMSP
+      CORE_PEER_ADDRESS: peer0.regulator.pharma.local:13051
+      CORE_PEER_LISTENADDRESS: 0.0.0.0:13051
+      CORE_PEER_CHAINCODEADDRESS: peer0.regulator.pharma.local:13052
+      CORE_PEER_CHAINCODELISTENADDRESS: 0.0.0.0:13052
+      CORE_PEER_GOSSIP_BOOTSTRAP: peer0.regulator.pharma.local:13051
+      CORE_PEER_GOSSIP_EXTERNALENDPOINT: peer0.regulator.pharma.local:13051
+      CORE_LEDGER_STATE_COUCHDBCONFIG_COUCHDBADDRESS: couchdb.regulator:5984
+    volumes:
+      - ../organizations/regulator/node:/etc/hyperledger/pki:ro
+      - regulator-peer:/var/hyperledger/production
+    ports: [ "127.0.0.1:13051:13051" ]
+
+volumes:
+  orderer-data:
+  manufacturer-couchdb:
+  manufacturer-peer:
+  distributor-couchdb:
+  distributor-peer:
+  pharmacy-couchdb:
+  pharmacy-peer:
+  regulator-couchdb:
+  regulator-peer:

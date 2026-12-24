@@ -1,0 +1,4 @@
+META-INF
+*_test.go
+*.md
+Dockerfile

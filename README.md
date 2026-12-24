@@ -136,10 +136,11 @@ make mock-api                 # Prism mock of contracts/openapi.yaml on :4010
 make web-dev                  # React app on http://localhost:5173
 
 # B. Full stack
+./fabric-network/scripts/install.sh   # once: Fabric programs and Docker images
 make network-up               # Fabric network and channel   (Person 1)
 make cc-deploy                # deploy the pharmatrace chaincode
 make ipfs-up                  # IPFS node
-make api-dev                  # REST API on :4000
+make api-dev                  # REST API on :4000 (FABRIC_MODE=real in .env)
 make web-dev                  # React app on :5173
 make scenarios                # run the five acceptance scenarios
 make demo                     # reset everything, then run the scenarios
