@@ -5,6 +5,7 @@ import { useAuth } from '../../app/auth/AuthContext.jsx'
 import { useAsync } from '../../app/hooks.js'
 import { formatDateTime, statusBadgeClass } from '../batches/helpers.js'
 import TemperatureChart from './TemperatureChart.jsx'
+import { describeEvent, eventLabel } from './events.js'
 
 export default function BatchMonitoringPage() {
   const { batchId } = useParams()
@@ -30,7 +31,7 @@ export default function BatchMonitoringPage() {
 
   const batch = batchState.data
   const readings = tempsState.data?.items ?? []
-  const history = Array.isArray(historyState.data) ? historyState.data : historyState.data?.items ?? []
+  const history = historyState.data?.events ?? []
   const canRecord = ['manufacturer', 'distributor', 'pharmacy'].includes(role)
 
   async function onRecord(e) {
@@ -179,21 +180,13 @@ export default function BatchMonitoringPage() {
         {history.length > 0 && (
           <ol className="timeline">
             {history.map((e, i) => (
-              <li key={e.eventId || e.txId || i} className="timeline-item">
+              <li key={`${e.txId}-${e.type}-${i}`} className="timeline-item">
                 <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <strong>{e.action || e.type || e.status || 'Event'}</strong>
-                  <span className="mono small muted">{formatDateTime(e.timestamp || e.at)}</span>
+                  <strong>{eventLabel(e.type)}</strong>
+                  <span className="mono small muted">{formatDateTime(e.timestamp)}</span>
                 </div>
-                <p className="small muted">
-                  {[e.fromOrg && `From ${e.fromOrg}`, e.toOrg && `To ${e.toOrg}`, e.actor || e.by]
-                    .filter(Boolean)
-                    .join(' · ') || '—'}
-                </p>
-                {(e.location || e.notes) && (
-                  <p className="small">
-                    {[e.location, e.notes].filter(Boolean).join(' — ')}
-                  </p>
-                )}
+                <p className="small muted">{[e.actor, e.org].filter(Boolean).join(' · ') || '—'}</p>
+                {describeEvent(e) && <p className="small">{describeEvent(e)}</p>}
               </li>
             ))}
           </ol>

@@ -24,8 +24,8 @@ export default function AlertsPage() {
     <div className="page">
       <div className="page-header">
         <div>
-          <h1>Temperature alerts</h1>
-          <p className="muted">Cold-chain excursions recorded on the blockchain across monitored batches.</p>
+          <h1>Alerts</h1>
+          <p className="muted">Cold-chain excursions and batch recalls recorded on the blockchain.</p>
         </div>
       </div>
 
@@ -58,7 +58,7 @@ export default function AlertsPage() {
       {alerts.error && <p className="error">{alerts.error.message}</p>}
 
       {alerts.data && items.length === 0 && (
-        <p className="empty">No temperature alerts found.</p>
+        <p className="empty">No alerts found.</p>
       )}
 
       {items.length > 0 && (
@@ -68,7 +68,7 @@ export default function AlertsPage() {
               <tr>
                 <th>Time</th>
                 <th>Batch</th>
-                <th>Temperature</th>
+                <th>Alert</th>
                 <th>Allowed</th>
                 <th>Reason</th>
                 <th>Location</th>
@@ -82,10 +82,12 @@ export default function AlertsPage() {
                     <Link to={`/batches/${encodeURIComponent(a.batchId)}/monitoring`}>{a.batchId}</Link>
                   </td>
                   <td>
-                    <span className="badge badge-bad mono">{a.temperatureC}°C</span>
+                    <span className="badge badge-bad mono">
+                      {a.alertType === 'BATCH_RECALLED' ? 'RECALLED' : `${a.temperatureC}°C`}
+                    </span>
                   </td>
                   <td className="mono small">
-                    {a.allowedMinC != null && a.allowedMaxC != null
+                    {a.alertType !== 'BATCH_RECALLED'
                       ? `${a.allowedMinC}°C to ${a.allowedMaxC}°C`
                       : '—'}
                   </td>

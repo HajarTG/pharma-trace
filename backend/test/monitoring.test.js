@@ -83,6 +83,8 @@ test('/health signale un service en panne', async () => {
   const saved = fabric.ping
   fabric.ping = async () => { throw new Error('panne') }
   const res = await call('GET', '/health')
+  fabric.ping = async () => false
+  assert.equal((await call('GET', '/health')).body.fabric, 'down')
   fabric.ping = saved
   assert.equal(res.status, 200)
   assert.equal(res.body.api, 'ok')

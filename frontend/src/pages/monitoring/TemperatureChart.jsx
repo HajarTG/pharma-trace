@@ -26,7 +26,7 @@ export default function TemperatureChart({ readings = [], minC = 2, maxC = 8 }) 
 
   return (
     <div className="chart-card" role="img" aria-label={`Temperature chart from ${low.toFixed(1)} to ${high.toFixed(1)} °C`}>
-      <svg viewBox={`0 0 ${width} ${height}`} width="100%" height="auto">
+      <svg viewBox={`0 0 ${width} ${height}`} width="100%">
         <rect
           x={pad.left}
           y={bandTop}
