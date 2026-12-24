@@ -1,0 +1,11 @@
+{
+  "batchId": "BATCH-2026-0001",
+  "gtin": "03400930000001",
+  "drugName": "Insulin glargine 100 IU/mL",
+  "lotNumber": "LOT-A4821",
+  "quantity": 5000,
+  "manufactureDate": "2026-11-20",
+  "expiryDate": "2028-11-19",
+  "storageMinC": 2,
+  "storageMaxC": 8
+}

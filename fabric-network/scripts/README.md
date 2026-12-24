@@ -1,2 +1,3 @@
 # fabric-network/scripts/
-**Owner: Person 1.** `up.sh`, `down.sh`, `deploy-chaincode.sh`, `add-user.sh`.
+
+**Owner: Person 1.** Run them from the Ubuntu (WSL) terminal. Details in [`../README.md`](../README.md).

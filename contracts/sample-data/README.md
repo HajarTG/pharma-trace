@@ -1,3 +1,9 @@
 # contracts/sample-data/
 
-**Owner: Person 1.** Example JSON for batches, readings, events (also used by the Prism mock and the demo).
+**Owner: Person 1.** Request bodies ready to send to the API.
+
+| File | Request |
+|------|---------|
+| `batch.json` | `POST /batches` |
+| `ship.json` | `POST /batches/{batchId}/ship` |
+| `reading-normal.json`, `reading-excursion.json` | `POST /batches/{batchId}/temperature` |

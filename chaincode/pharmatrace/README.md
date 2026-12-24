@@ -17,3 +17,13 @@ Go chaincode (`fabric-contract-api-go`). One file per slice so nobody edits the 
 | `META-INF/` | Person 1 | CouchDB indexes |
 
 Unit tests run on a mocked stub: `make test-cc` (no network needed).
+
+The chaincode runs in its own container ("chaincode as a service"). After a change in the Go code, run
+`fabric-network/scripts/deploy-chaincode.sh` again: the version number increases by itself.
+
+For Person 3 (`contract/document.go`, `verify.go`):
+
+- read and write with `model.Put`, `model.List`, `model.GetBatch`; IDs and dates with `model.NewID`, `model.TxTime`;
+- store documents under the key `model.KeyDocument`, batchId, docId (`CertifyBatch` counts these keys);
+- return errors with `access.Fail(access.ErrValidation, "...")`; read the caller with `access.GetCaller(ctx)`;
+- add read-only functions to `GetEvaluateTransactions` in `contract/contract.go`.
