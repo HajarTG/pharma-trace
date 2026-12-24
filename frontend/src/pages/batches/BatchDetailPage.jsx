@@ -44,7 +44,7 @@ export default function BatchDetailPage() {
     (role === 'manufacturer' || role === 'distributor') &&
     (batch?.status === 'CERTIFIED' || batch?.status === 'IN_STOCK')
   const canReceive = (role === 'distributor' || role === 'pharmacy') && batch?.status === 'IN_TRANSIT'
-  const canRecall = role === 'regulator' && batch && batch.status !== 'RECALLED'
+  const canRecall = role === 'regulator' && batch && !['COMPROMISED', 'RECALLED'].includes(batch.status)
 
   return (
     <div className="page">

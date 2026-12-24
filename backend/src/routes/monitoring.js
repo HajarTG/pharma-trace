@@ -41,8 +41,8 @@ export function monitoringRouter({ fabric, ipfs, auth }) {
   router.get('/health', async (_req, res) => {
     const check = async (service) => {
       try {
-        await service.ping()
-        return 'ok'
+        // Fabric leve une erreur en cas de panne, IPFS renvoie false.
+        return (await service.ping()) === false ? 'down' : 'ok'
       } catch {
         return 'down'
       }
