@@ -10,5 +10,5 @@ type PharmaContract struct {
 
 // GetEvaluateTransactions liste les fonctions de lecture seule.
 func (c *PharmaContract) GetEvaluateTransactions() []string {
-	return []string{"GetBatch", "QueryBatches", "GetTemperatureReadings", "GetAlerts", "GetBatchHistory"}
+	return []string{"GetBatch", "QueryBatches", "GetTemperatureReadings", "GetAlerts", "GetBatchHistory", "GetDocuments", "VerifyBatch"}
 }

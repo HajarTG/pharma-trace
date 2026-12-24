@@ -6,7 +6,7 @@ package contract
 import (
 	"encoding/json"
 
-	"github.com/hyperledger/fabric-contract-api-go/contractapi"
+	"github.com/hyperledger/fabric-contract-api-go/v2/contractapi"
 )
 
 // Key of a TransferEvent: composite key TRANSFER, batchId, timestamp, eventId (data-model.md): a range query on
